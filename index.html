@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Stitch: The Galactic First Grader!</title>
+
+<!-- Tailwind CDN (v3) -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+
+<!-- Fonts: Bricolage Grotesque (display), Lexend (body), Rubik (labels) -->
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Lexend:wght@400;500&family=Rubik:wght@700&display=swap" rel="stylesheet"/>
+
+<!-- Material Symbols (icons) -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "on-secondary-container": "#eaebff",
+        "tertiary": "#006b33",
+        "surface-container-high": "#ece8df",
+        "outline-variant": "#eabcb6",
+        "surface-container-lowest": "#ffffff",
+        "surface-container": "#f1eee5",
+        "primary": "#bc000a",
+        "on-tertiary-container": "#f6fff3",
+        "on-error": "#ffffff",
+        "secondary-container": "#2958fe",
+        "on-surface-variant": "#5f3f3a",
+        "on-surface": "#1c1c17",
+        "secondary": "#003edb",
+        "on-secondary-fixed-variant": "#0035be",
+        "tertiary-fixed-dim": "#00e475",
+        "secondary-fixed": "#dde1ff",
+        "outline": "#946e69",
+        "secondary-fixed-dim": "#b9c3ff",
+        "surface-variant": "#e6e2d9",
+        "on-error-container": "#93000a",
+        "inverse-surface": "#31312b",
+        "tertiary-container": "#008742",
+        "on-background": "#1c1c17",
+        "on-secondary": "#ffffff",
+        "surface-container-low": "#f7f3ea",
+        "on-tertiary-fixed-variant": "#005226",
+        "on-tertiary-fixed": "#00210b",
+        "tertiary-fixed": "#62ff96",
+        "primary-fixed": "#ffdad5",
+        "on-primary-fixed-variant": "#930005",
+        "on-secondary-fixed": "#001356",
+        "surface-container-highest": "#e6e2d9",
+        "inverse-primary": "#ffb4aa",
+        "on-tertiary": "#ffffff",
+        "surface-bright": "#fdf9f0",
+        "primary-fixed-dim": "#ffb4aa",
+        "primary-container": "#ea000f",
+        "on-primary": "#ffffff",
+        "surface": "#fdf9f0",
+        "on-primary-fixed": "#410001",
+        "error-container": "#ffdad6",
+        "background": "#fdf9f0",
+        "error": "#ba1a1a",
+        "surface-dim": "#dddad1",
+        "inverse-on-surface": "#f4f0e7",
+        "surface-tint": "#c0000a",
+        "on-primary-container": "#fffbff"
+      },
+      fontFamily: {
+        "display":  ["Bricolage Grotesque", "sans-serif"],
+        "body":     ["Lexend", "sans-serif"],
+        "label":    ["Rubik", "sans-serif"]
+      }
+    }
+  }
+}
+</script>
+
+<style>
+/* ── Icon font ───────────────────────────────────── */
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  vertical-align: middle;
+}
+
+/* ── Page background ─────────────────────────────── */
+body {
+  background-color: #1c3a2e;
+  background-image:
+    radial-gradient(ellipse at 20% 30%, rgba(0,62,219,.07) 0%, transparent 55%),
+    radial-gradient(ellipse at 80% 70%, rgba(188,0,10,.06)  0%, transparent 55%);
+  min-height: 100vh;
+}
+
+/* ── Paper texture ───────────────────────────────── */
+.paper {
+  background-color: #fdf9f0;
+  /* subtle noise via SVG data-uri */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='.025'/%3E%3C/svg%3E");
+}
+
+/* ══════════════════════════════════════════════════
+   BOOK PAGE ARCHITECTURE
+   - #book-wrap is the single-slot container (relative)
+   - each .spage is position:absolute, fills the slot
+   - only one has class "active" (display:grid); others display:none
+══════════════════════════════════════════════════ */
+#book-scene { perspective: 3500px; perspective-origin: center 40%; }
+
+#book-wrap {
+  position: relative;
+  min-height: 520px;
+  /* spine shadow */
+}
+#book-wrap::after {
+  content: '';
+  position: absolute;
+  top: 6px; bottom: 6px;
+  left: calc(50% - 3px); width: 6px;
+  background: linear-gradient(to right,
+    rgba(0,0,0,.18), rgba(0,0,0,.06), rgba(0,0,0,.18));
+  z-index: 50;
+  pointer-events: none;
+  border-radius: 2px;
+}
+@media (max-width: 767px) { #book-wrap::after { display: none; } }
+
+/* ── Individual page slots ───────────────────────── */
+.spage {
+  position: absolute;
+  inset: 0;
+  display: none;
+  /* two-column book spread */
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 767px) {
+  .spage { grid-template-columns: 1fr; }
+}
+.spage.active { display: grid; z-index: 2; }
+
+/* ── Page flip keyframes ─────────────────────────── */
+/*
+   FORWARD TURN (Next page):
+   1. Outgoing folds LEFT  (0° → -90°)  around LEFT edge
+   2. Incoming unfolds from RIGHT (90° → 0°) around LEFT edge
+
+   BACKWARD TURN (Previous page):
+   1. Outgoing folds RIGHT (0° →  90°)  around RIGHT edge
+   2. Incoming unfolds from LEFT (-90° → 0°) around RIGHT edge
+*/
+
+.fold-out-next {
+  display: grid !important;
+  z-index: 10 !important;
+  transform-origin: left center;
+  animation: kFoldOutNext .38s cubic-bezier(.6,0,1,.4) forwards;
+}
+.fold-in-next {
+  display: grid !important;
+  z-index: 5 !important;
+  transform-origin: left center;
+  animation: kFoldInNext .38s cubic-bezier(0,.6,.4,1) forwards;
+}
+.fold-out-prev {
+  display: grid !important;
+  z-index: 10 !important;
+  transform-origin: right center;
+  animation: kFoldOutPrev .38s cubic-bezier(.6,0,1,.4) forwards;
+}
+.fold-in-prev {
+  display: grid !important;
+  z-index: 5 !important;
+  transform-origin: right center;
+  animation: kFoldInPrev .38s cubic-bezier(0,.6,.4,1) forwards;
+}
+
+@keyframes kFoldOutNext {
+  from { transform: perspective(3500px) rotateY(0deg);
+         box-shadow:  8px 0 40px rgba(0,0,0,.30); }
+  to   { transform: perspective(3500px) rotateY(-90deg) scaleX(.97);
+         box-shadow: -1px 0  6px rgba(0,0,0,.05); }
+}
+@keyframes kFoldInNext {
+  from { transform: perspective(3500px) rotateY(90deg) scaleX(.97);
+         box-shadow:  1px 0  6px rgba(0,0,0,.05); }
+  to   { transform: perspective(3500px) rotateY(0deg);
+         box-shadow: -8px 0 40px rgba(0,0,0,.15); }
+}
+@keyframes kFoldOutPrev {
+  from { transform: perspective(3500px) rotateY(0deg);
+         box-shadow: -8px 0 40px rgba(0,0,0,.30); }
+  to   { transform: perspective(3500px) rotateY(90deg) scaleX(.97);
+         box-shadow:  1px 0  6px rgba(0,0,0,.05); }
+}
+@keyframes kFoldInPrev {
+  from { transform: perspective(3500px) rotateY(-90deg) scaleX(.97);
+         box-shadow: -1px 0  6px rgba(0,0,0,.05); }
+  to   { transform: perspective(3500px) rotateY(0deg);
+         box-shadow:  8px 0 40px rgba(0,0,0,.15); }
+}
+
+/* Shadow that sweeps across the revealed page during fold-in */
+.fold-in-next::before,
+.fold-in-prev::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 200;
+  animation: kShadowFade .38s cubic-bezier(0,.6,.4,1) forwards;
+}
+.fold-in-next::before {
+  background: linear-gradient(to right,
+    rgba(0,0,0,.32) 0%, rgba(0,0,0,.12) 35%, transparent 65%);
+}
+.fold-in-prev::before {
+  background: linear-gradient(to left,
+    rgba(0,0,0,.32) 0%, rgba(0,0,0,.12) 35%, transparent 65%);
+}
+@keyframes kShadowFade {
+  from { opacity: 1; } to { opacity: 0; }
+}
+
+/* ── Sticky-note pop animation ───────────────────── */
+.spage.active .sticky-note {
+  animation: kPopIn .45s cubic-bezier(.34,1.56,.64,1) .3s both;
+}
+/* Disable pop-in while animating (avoids glitch) */
+.fold-out-next .sticky-note,
+.fold-out-prev .sticky-note,
+.fold-in-next  .sticky-note,
+.fold-in-prev  .sticky-note { animation: none !important; }
+
+@keyframes kPopIn {
+  from { transform: scale(.87) rotate(var(--rot,0.8deg)); opacity:0; }
+  to   { transform: scale(1)   rotate(var(--rot,0.8deg)); opacity:1; }
+}
+
+/* ── Space illustration base ─────────────────────── */
+.space-bg {
+  background: linear-gradient(145deg, #050518 0%, #0d1b42 48%, #1a0a3e 100%);
+  position: relative;
+  overflow: hidden;
+}
+/* Starfield via radial gradients */
+.space-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at  7% 11%, #fff,                   transparent),
+    radial-gradient(1px   1px   at 17% 54%, rgba(255,255,255,.85),   transparent),
+    radial-gradient(2px   2px   at 27% 23%, #fff,                   transparent),
+    radial-gradient(1px   1px   at 36% 73%, rgba(255,255,255,.75),   transparent),
+    radial-gradient(1.5px 1.5px at 51%  8%, #fff,                   transparent),
+    radial-gradient(1px   1px   at 63% 41%, rgba(255,255,255,.65),   transparent),
+    radial-gradient(2px   2px   at 72% 17%, #fff,                   transparent),
+    radial-gradient(1px   1px   at 82% 65%, rgba(255,255,255,.85),   transparent),
+    radial-gradient(1.5px 1.5px at 92% 32%, #fff,                   transparent),
+    radial-gradient(1px   1px   at 14% 87%, rgba(255,255,255,.55),   transparent),
+    radial-gradient(1px   1px   at 44% 94%, rgba(255,255,255,.75),   transparent),
+    radial-gradient(2px   2px   at 77% 80%, #fff,                   transparent),
+    radial-gradient(1px   1px   at 34% 47%, rgba(200,200,255,.55),   transparent),
+    radial-gradient(1.5px 1.5px at 57% 61%, rgba(200,200,255,.65),   transparent),
+    radial-gradient(1px   1px   at 88%  4%, rgba(255,255,200,.75),   transparent);
+}
+
+/* ── Sticky-note base style ──────────────────────── */
+.sticky-note {
+  background: #fff9c4;
+  border: 2px solid #1c1c17;
+  box-shadow: 6px 6px 0 #1c1c17;
+  position: relative;
+  padding: 1.25rem 1.5rem;
+  --rot: 0.7deg;
+  transform: rotate(var(--rot));
+}
+.sticky-note::before {
+  content: '';
+  position: absolute;
+  top: -12px; left: 50%;
+  transform: translateX(-50%);
+  width: 56px; height: 18px;
+  background: rgba(41,88,254,.28);
+}
+
+/* ── Crayon wobble ───────────────────────────────── */
+.crayon-row span {
+  display: inline-block;
+  animation: kWobble 1.8s ease-in-out infinite;
+}
+.crayon-row span:nth-child(odd)  { animation-delay: 0s; }
+.crayon-row span:nth-child(even) { animation-delay: .45s; }
+@keyframes kWobble {
+  0%,100% { transform: rotate(-9deg) scale(1); }
+  50%     { transform: rotate( 9deg) scale(1.1); }
+}
+
+/* ── Float animation for lunch page ─────────────── */
+@keyframes float1 { 0%,100%{transform:translateY(0) rotate(-5deg)} 50%{transform:translateY(-13px) rotate(5deg)} }
+@keyframes float2 { 0%,100%{transform:translateY(0) rotate( 8deg)} 50%{transform:translateY( -9px) rotate(-8deg)} }
+@keyframes float3 { 0%,100%{transform:translateY(0) rotate(-3deg)} 50%{transform:translateY(-16px) rotate(3deg)} }
+
+/* ── Bounce for final page ───────────────────────── */
+@keyframes kBounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-11px)} }
+
+/* ── Progress bar ────────────────────────────────── */
+#progress-fill {
+  transition: width .55s cubic-bezier(.34,1.56,.64,1);
+  background-color: #008742;
+  background-image: repeating-linear-gradient(
+    45deg, transparent, transparent 5px,
+    rgba(255,255,255,.28) 5px, rgba(255,255,255,.28) 10px
+  );
+}
+#worm-head {
+  transition: left .55s cubic-bezier(.34,1.56,.64,1);
+  position: absolute; top: 50%; transform: translateY(-50%);
+  line-height: 1; pointer-events: none;
+}
+
+/* ── Hard-edge cardboard buttons ─────────────────── */
+.btn {
+  display: flex; align-items: center; gap: .5rem;
+  font-family: "Rubik", sans-serif;
+  font-size: .875rem; font-weight: 700;
+  padding: .75rem 1.75rem;
+  border-radius: .5rem;
+  border: 4px solid #1c1c17;
+  box-shadow: 4px 4px 0 #1c1c17;
+  transition: transform 75ms, box-shadow 75ms;
+  cursor: pointer;
+}
+.btn:hover  { transform: translateY(-2px); box-shadow: 6px 6px 0 #1c1c17; }
+.btn:active { transform: scale(.92);       box-shadow: 2px 2px 0 #1c1c17; }
+.btn:disabled { opacity: .4; pointer-events: none; }
+
+.btn-back { background: #fdf9f0; color: #1c1c17; }
+.btn-next { background: #bc000a; color: #ffffff; }
+.btn-end  { background: #bc000a; color: #ffffff; }
+
+/* ── Tape strips ─────────────────────────────────── */
+.tape {
+  position: absolute;
+  height: 22px;
+  z-index: 20;
+}
+
+/* ── Cover gradient ──────────────────────────────── */
+.cover-bg {
+  background: linear-gradient(135deg, #050518 0%, #0d1b42 40%, #1a0a3e 70%, #2d0a1e 100%);
+  position: relative; overflow: hidden;
+}
+.cover-bg::before {   /* reuse starfield */
+  content: '';
+  position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at  7% 11%, #fff, transparent),
+    radial-gradient(2px   2px   at 27% 23%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 51%  8%, #fff, transparent),
+    radial-gradient(2px   2px   at 72% 17%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 92% 32%, #fff, transparent),
+    radial-gradient(1px   1px   at 44% 94%, rgba(255,255,255,.75), transparent),
+    radial-gradient(2px   2px   at 77% 80%, #fff, transparent),
+    radial-gradient(1px   1px   at 88%  4%, rgba(255,255,200,.75), transparent);
+}
+</style>
+</head>
+
+<!-- ════════════════════════════════════════════════ BODY -->
+<body class="overflow-x-hidden" style="font-family:'Lexend',sans-serif;">
+
+<!-- ══ TOP BAR ══════════════════════════════════════ -->
+<header class="fixed top-0 inset-x-0 z-50 paper border-b-4 border-on-background"
+        style="box-shadow:4px 4px 0 #1c1c17; display:flex; align-items:center; justify-content:space-between; padding:.75rem 2rem;">
+
+  <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:clamp(1rem,2.5vw,1.5rem); font-weight:800; color:#bc000a; text-transform:uppercase; letter-spacing:-.02em; line-height:1.1;">
+    Stitch: The Galactic First Grader!
+  </div>
+
+  <div style="display:flex; gap:.75rem; align-items:center;">
+    <span id="page-label"
+          style="font-family:'Bricolage Grotesque',sans-serif; font-size:.75rem; font-weight:500; color:#5f3f3a;
+                 background:#f7f3ea; padding:.25rem .75rem; border:2px solid #1c1c17; transform:rotate(1deg); display:inline-block;">
+      Cover
+    </span>
+    <button onclick="toggleSound()" id="sound-btn"
+            class="material-symbols-outlined"
+            style="font-size:1.5rem; color:#bc000a; background:none; border:none; cursor:pointer; transition:transform .15s;"
+            onmouseenter="this.style.transform='scale(1.15)'"
+            onmouseleave="this.style.transform='scale(1)'"
+            title="Toggle sound">volume_up</button>
+  </div>
+</header>
+
+<!-- ══ MAIN CONTENT ══════════════════════════════════ -->
+<main style="padding-top:5.5rem; padding-bottom:9rem; padding-left:1.5rem; padding-right:1.5rem;">
+<div style="max-width:900px; margin:0 auto; display:flex; flex-direction:column; gap:1.25rem;">
+
+  <!-- ── BOOK ─────────────────────────────────────── -->
+  <div id="book-scene">
+    <div id="book-wrap" class="paper" style="border:4px solid #1c1c17; box-shadow:10px 10px 0 #1c1c17; border-radius:.25rem;">
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 0 — COVER ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage active" id="page-0">
+
+        <!-- LEFT: cover art -->
+        <div class="cover-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; right:2rem; width:80px; background:rgba(0,135,66,.35); transform:rotate(-12deg);"></div>
+          <div style="position:absolute; top:1.5rem; right:2rem; opacity:.6; font-size:2rem;">🪐</div>
+          <div style="position:absolute; bottom:2.5rem; left:1.5rem; opacity:.5; font-size:1.5rem;">🌙</div>
+          <div style="position:absolute; top:4rem; left:3rem; opacity:.7; font-size:1rem;">⭐</div>
+          <div style="font-size:clamp(70px,12vw,110px); line-height:1; filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1;">👾</div>
+          <div class="crayon-row" style="display:flex; gap:.6rem; position:relative; z-index:1;">
+            <span>⭐</span><span>🌟</span><span>⭐</span><span>🌟</span><span>⭐</span>
+          </div>
+          <div style="background:#62ff96; border:4px solid #1c1c17; padding:.5rem 1.5rem; box-shadow:4px 4px 0 #000; transform:rotate(-1deg); position:relative; z-index:1;">
+            <span style="font-family:'Rubik',sans-serif; font-size:.8rem; font-weight:700; color:#1c1c17; text-transform:uppercase; letter-spacing:.05em;">A Story About First Grade</span>
+          </div>
+        </div>
+
+        <!-- RIGHT: title panel -->
+        <div class="paper" style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; left:2.5rem; width:90px; background:rgba(41,88,254,.28); transform:rotate(8deg);"></div>
+
+          <div style="text-align:center;">
+            <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:clamp(2.5rem,6vw,4rem); font-weight:800; color:#bc000a; text-transform:uppercase; letter-spacing:-.02em; line-height:1; transform:rotate(-1deg); display:inline-block;">STITCH</div>
+            <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.25rem; font-weight:700; color:#003edb; margin-top:.25rem;">The Galactic</div>
+            <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:clamp(1.5rem,3vw,2.25rem); font-weight:800; color:#1c1c17; text-transform:uppercase;">First Grader!</div>
+          </div>
+
+          <svg viewBox="0 0 200 20" style="width:8rem; opacity:.55;"><path d="M5 10 Q50 3 100 10 Q150 17 195 10" stroke="#bc000a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+
+          <div class="sticky-note" style="width:100%; max-width:22rem; text-align:center; --rot:-0.8deg;">
+            <p style="font-family:'Lexend',sans-serif; font-size:.95rem; color:#5f3f3a; line-height:1.6;">
+              An adventure in space, friendship, and learning the alphabet —
+              <em>mostly in that order.</em>
+            </p>
+          </div>
+
+          <div style="display:flex; gap:.75rem;">
+            <div style="width:2.5rem; height:2.5rem; background:#62ff96; border:4px solid #1c1c17; border-radius:9999px; display:flex; align-items:center; justify-content:center; transform:rotate(-12deg); box-shadow:2px 2px 0 #000;">
+              <span class="material-symbols-outlined" style="font-size:1rem; font-variation-settings:'FILL' 1;">rocket_launch</span>
+            </div>
+            <div style="width:2.5rem; height:2.5rem; background:#dde1ff; border:4px solid #1c1c17; border-radius:9999px; display:flex; align-items:center; justify-content:center; transform:rotate(6deg); box-shadow:2px 2px 0 #000;">
+              <span class="material-symbols-outlined" style="font-size:1rem; font-variation-settings:'FILL' 1;">edit</span>
+            </div>
+            <div style="width:2.5rem; height:2.5rem; background:#ffdad5; border:4px solid #1c1c17; border-radius:9999px; display:flex; align-items:center; justify-content:center; transform:rotate(-6deg); box-shadow:2px 2px 0 #000;">
+              <span class="material-symbols-outlined" style="font-size:1rem; font-variation-settings:'FILL' 1;">star</span>
+            </div>
+          </div>
+        </div>
+      </div><!-- /page-0 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 1 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-1">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; left:2rem; width:90px; background:rgba(0,135,66,.38); transform:rotate(6deg);"></div>
+          <div style="display:flex; gap:.5rem; flex-wrap:wrap; justify-content:center; position:relative; z-index:1;">
+            <span style="font-size:1.6rem;">⏰</span><span style="font-size:1.6rem;">⏰</span><span style="font-size:1.6rem;">⏰</span>
+            <span style="font-size:1.6rem;">⏰</span><span style="font-size:1.6rem;">⏰</span><span style="font-size:1.6rem;">⏰</span>
+          </div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1;">👾</div>
+          <div style="background:#bc000a; border:4px solid #1c1c17; padding:.5rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(2deg); position:relative; z-index:1;">
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.1rem; font-weight:800; color:#fff; text-transform:uppercase;">RRRING! RRRING!</span>
+          </div>
+          <div style="position:absolute; bottom:2rem; right:1.5rem; opacity:.65; font-size:2.5rem; z-index:1;">🪐</div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(2deg); display:inline-block;">Page 1</span>
+          <div class="sticky-note">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-bottom:.75rem;">
+              <strong>RRRING! RRRING! RRRING! RRRING! RRRING! RRRING!</strong>
+            </p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">
+              Stitch had <strong>SIX alarms</strong> — one for each arm. It was the first day at <strong>Galactic Academy</strong>, the most exciting school in the whole entire universe!
+            </p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.25rem; font-weight:800; color:#003edb; text-transform:uppercase; text-align:center; transform:rotate(-1deg); line-height:1.1;">TODAY WAS<br/>THE DAY!</div>
+          <div style="display:flex; gap:.5rem; justify-content:center; font-size:1.5rem;">✨🌟✨</div>
+        </div>
+      </div><!-- /page-1 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 2 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-2">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; right:2.5rem; width:75px; background:rgba(188,0,10,.3); transform:rotate(-10deg);"></div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1;">🎒</div>
+          <div style="display:flex; gap:.75rem; justify-content:center; font-size:2.25rem; position:relative; z-index:1;">✏️📓🍎📐</div>
+          <div style="background:#62ff96; border:4px solid #1c1c17; padding:.75rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(-1deg); position:relative; z-index:1;">
+            <div style="font-family:'Rubik',sans-serif; font-size:.85rem; font-weight:700; color:#1c1c17; line-height:1.8;">
+              ✅ Pencils (all 6!)<br/>✅ Galaxy notebook<br/>✅ Space snacks ×3
+            </div>
+          </div>
+          <div style="position:absolute; bottom:1.5rem; left:1.5rem; opacity:.55; font-size:1.75rem; z-index:1;">🌙</div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(-1deg); display:inline-block;">Page 2</span>
+          <div class="sticky-note" style="--rot:-0.5deg;">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">Stitch packed his space-backpack very carefully.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">
+              Pencils? <strong>CHECK!</strong><br/>Notebook? <strong>CHECK!</strong><br/>Galaxy-berry snacks? <strong>TRIPLE CHECK!</strong>
+            </p>
+            <p style="font-family:'Lexend',sans-serif; font-size:.85rem; color:#5f3f3a; margin-top:.75rem; font-style:italic;">(He had three stomachs, after all.)</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#bc000a; text-transform:uppercase; text-align:center; transform:rotate(1deg); line-height:1.1;">READY FOR<br/>ANYTHING!</div>
+          <svg viewBox="0 0 200 20" style="width:8rem; margin:0 auto; opacity:.5;"><path d="M5 10 Q50 3 100 10 Q150 17 195 10" stroke="#003edb" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+        </div>
+      </div><!-- /page-2 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 3 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-3">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative; background:linear-gradient(145deg,#050518 0%,#0a1535 40%,#062040 100%);">
+          <div class="tape" style="top:-3px; left:3rem; width:65px; background:rgba(41,88,254,.38); transform:rotate(8deg);"></div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1;">🚌</div>
+          <div style="display:flex; gap:1rem; align-items:center; opacity:.85; font-size:1.5rem; position:relative; z-index:1;">
+            💫⭐💫✨💫
+          </div>
+          <div style="display:flex; gap:1.5rem; font-size:2.5rem; position:relative; z-index:1;">🪐🌍</div>
+          <div style="background:#ea000f; border:4px solid #1c1c17; padding:.5rem 1.5rem; box-shadow:4px 4px 0 #000; transform:rotate(-2deg); position:relative; z-index:1;">
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.25rem; font-weight:800; color:#fff; text-transform:uppercase;">ZOOOOOM!</span>
+          </div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(2deg); display:inline-block;">Page 3</span>
+          <div class="sticky-note">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">The space bus blasted through the Milky Way at <strong>one million miles per hour</strong>.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">Stitch pressed <strong>ALL FOUR of his noses</strong> against the window and fogged it up completely.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem; font-style:italic;">"I can see my house from here!" he giggled.</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.9rem; font-weight:800; color:#003edb; text-transform:uppercase; text-align:center; transform:rotate(-1deg); line-height:1.2;">NEXT STOP:<br/>GALACTIC ACADEMY!</div>
+        </div>
+      </div><!-- /page-3 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 4 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-4">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative; background:linear-gradient(145deg,#0a0520 0%,#15083a 50%,#0a1530 100%);">
+          <div class="tape" style="top:-3px; left:1.5rem; width:110px; background:rgba(0,135,66,.38); transform:rotate(-6deg);"></div>
+          <div style="background:#fdf9f0; border:4px solid #1c1c17; padding:1.25rem 1.5rem; box-shadow:6px 6px 0 #000; position:relative; z-index:1;">
+            <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:.8rem; font-weight:800; text-align:center; color:#1c1c17; text-transform:uppercase; margin-bottom:.75rem;">🏫 Galactic Academy</div>
+            <div style="display:flex; gap:.75rem; justify-content:center; font-size:2.25rem;">👽🤖👾🧑‍🚀</div>
+          </div>
+          <div style="background:#008742; border:4px solid #1c1c17; padding:.5rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(1deg); position:relative; z-index:1;">
+            <span style="font-family:'Rubik',sans-serif; font-size:.8rem; font-weight:700; color:#fff; text-transform:uppercase;">👁️👁️👁️👁️👁️👁️👁️ Ms. Nebula</span>
+          </div>
+          <div style="font-size:2.25rem; position:relative; z-index:1;">🌠🌠</div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(-2deg); display:inline-block;">Page 4</span>
+          <div class="sticky-note" style="--rot:-0.6deg;">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">Stitch walked into Room 1-A and met <strong>Ms. Nebula</strong>.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">Ms. Nebula had <strong>seven eyes</strong> — perfect for watching every single student at once!</p>
+          </div>
+          <div style="background:#fff9c4; border:4px solid #1c1c17; padding:1rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(-1deg); position:relative;">
+            <div style="position:absolute; top:-.75rem; left:2rem; color:#fff9c4; font-size:1.5rem; line-height:1;">▲</div>
+            <p style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.3rem; font-weight:800; color:#1c1c17; text-transform:uppercase; text-align:center; line-height:1.2;">"TODAY IS GOING TO BE OUT OF THIS WORLD!"</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:.75rem; color:#5f3f3a; text-align:right; font-style:italic; margin-top:.5rem;">— Ms. Nebula (winking 4 of her eyes)</p>
+          </div>
+        </div>
+      </div><!-- /page-4 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 5 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-5">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative; background:linear-gradient(145deg,#0a0a30 0%,#1a1060 50%,#0a0520 100%);">
+          <div class="tape" style="top:-3px; right:1.5rem; width:80px; background:rgba(188,0,10,.3); transform:rotate(12deg);"></div>
+          <div style="display:flex; gap:.5rem; flex-wrap:wrap; justify-content:center; max-width:18rem; position:relative; z-index:1;">
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#b9c3ff; transform:rotate(-8deg); display:inline-block;">A</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#62ff96; transform:rotate(3deg); display:inline-block;">B</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#ffdad5; transform:rotate(-4deg); display:inline-block;">C</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#b9c3ff; transform:rotate(5deg); display:inline-block; opacity:.75;">b</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#62ff96; transform:rotate(-10deg); display:inline-block; opacity:.75;">d</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#ffdad5; transform:rotate(7deg); display:inline-block; opacity:.8;">p</span>
+          </div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1;">👾</div>
+          <div style="font-size:2.5rem; position:relative; z-index:1;">📖</div>
+          <div style="background:#fff9c4; border:4px solid #1c1c17; padding:.5rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(2deg); position:relative; z-index:1;">
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.5rem; font-weight:800; color:#1c1c17;">???</span>
+          </div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(1deg); display:inline-block;">Page 5</span>
+          <div class="sticky-note">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">First was <strong>READING CLASS!</strong> The letters wiggled like tiny space worms.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem; font-style:italic;">"A… B… um…"</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">Stitch tried his hardest. But which way does a lowercase <strong>"b"</strong> face?! Is it THIS way? Or THAT way?!</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.9rem; font-weight:800; color:#bc000a; text-transform:uppercase; text-align:center; transform:rotate(1deg); line-height:1.2;">"I'LL KEEP<br/>PRACTICING!"</div>
+          <div style="display:flex; align-items:center; gap:.5rem; justify-content:center; font-size:1.25rem;">
+            💪 <span style="font-family:'Lexend',sans-serif; font-size:.85rem; color:#5f3f3a; font-style:italic;">One letter at a time.</span>
+          </div>
+        </div>
+      </div><!-- /page-5 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 6 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-6">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; left:4rem; width:95px; background:rgba(0,135,66,.42); transform:rotate(-5deg);"></div>
+          <div style="display:flex; gap:.4rem; flex-wrap:wrap; justify-content:center; max-width:18rem; position:relative; z-index:1; font-size:1.35rem;">
+            ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+          </div>
+          <div style="display:flex; gap:.75rem; align-items:center; position:relative; z-index:1;">
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.5rem; font-weight:800; color:#62ff96;">1</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.5rem; font-weight:800; color:#b9c3ff;">+</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.5rem; font-weight:800; color:#62ff96;">1</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.5rem; font-weight:800; color:#b9c3ff;">=</span>
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.5rem; font-weight:800; color:#ffdad5;">2</span>
+          </div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1;">👾</div>
+          <div style="background:#008742; border:4px solid #1c1c17; padding:.5rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(-2deg); position:relative; z-index:1;">
+            <span style="font-family:'Rubik',sans-serif; font-size:.85rem; font-weight:700; color:#fff; text-transform:uppercase;">🏆 Math Champion!</span>
+          </div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(-1deg); display:inline-block;">Page 6</span>
+          <div class="sticky-note" style="--rot:-0.5deg;">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">Next was <strong>MATH!</strong> They counted shooting stars.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">1, 2, 3, 4, 5…</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">Stitch LOVED math. Back home, he counted asteroids for FUN. He once counted <strong>847 asteroids</strong> before breakfast!</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#006b33; text-transform:uppercase; text-align:center; transform:rotate(-1deg); line-height:1.1;">STITCH =<br/>MATH GENIUS!</div>
+          <div style="display:flex; gap:.75rem; justify-content:center; font-size:1.5rem;">🧮⭐🧮</div>
+        </div>
+      </div><!-- /page-6 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 7 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-7">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative; background:linear-gradient(145deg,#06030f 0%,#0d0530 50%,#050a1a 100%);">
+          <div class="tape" style="top:-3px; right:3rem; width:80px; background:rgba(41,88,254,.38); transform:rotate(8deg);"></div>
+          <div style="display:flex; gap:.35rem; align-items:center; justify-content:center; flex-wrap:wrap; position:relative; z-index:1; font-size:1.4rem;">
+            <span title="Mercury">⚫</span>
+            <span title="Venus" style="font-size:1.1rem;">🟡</span>
+            <span title="Earth">🌍</span>
+            <span title="Mars">🔴</span>
+            <span title="Jupiter" style="font-size:1.75rem;">🪐</span>
+            <span title="Saturn" style="font-size:2rem;">🪐</span>
+            <span title="Uranus" style="font-size:1.5rem;">🔵</span>
+            <span title="Neptune" style="font-size:1.4rem;">🔵</span>
+          </div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1; transform:rotate(-5deg);">🙋</div>
+          <div style="background:#2958fe; border:4px solid #1c1c17; padding:.5rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(2deg); position:relative; z-index:1;">
+            <span style="font-family:'Rubik',sans-serif; font-size:.8rem; font-weight:700; color:#fff; text-transform:uppercase;">🖐️🖐️🖐️🖐️ 4 hands up!</span>
+          </div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(2deg); display:inline-block;">Page 7</span>
+          <div class="sticky-note">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; font-style:italic; margin-bottom:.75rem;">"Who can name all eight planets?" asked Ms. Nebula.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">ALL FOUR of Stitch's hands shot up at once! He knew every planet — <strong>he had visited most of them</strong>!</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.85rem; font-weight:800; color:#003edb; text-transform:uppercase; text-align:center; transform:rotate(-2deg); line-height:1.2;">SCIENCE IS HIS<br/>SUPERPOWER!</div>
+          <div style="background:#f1eee5; border:2px solid #1c1c17; padding:.75rem 1rem; transform:rotate(1deg);">
+            <span style="font-family:'Lexend',sans-serif; font-size:.8rem; color:#5f3f3a;">Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune — <em>easy!</em></span>
+          </div>
+        </div>
+      </div><!-- /page-7 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 8 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-8">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative; background:linear-gradient(145deg,#050518 0%,#15102a 50%,#050510 100%);">
+          <div class="tape" style="top:-3px; left:2.5rem; width:65px; background:rgba(188,0,10,.3); transform:rotate(5deg);"></div>
+          <div style="display:flex; gap:.75rem; align-items:center; justify-content:center; position:relative; z-index:1;">
+            <span style="font-size:2.5rem; animation:float1 2s ease-in-out infinite;">🍮</span>
+            <span style="font-size:1.5rem; animation:float2 2.3s ease-in-out infinite;">🥄</span>
+            <span style="font-size:2.5rem; animation:float3 1.8s ease-in-out infinite;">🥘</span>
+          </div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); position:relative; z-index:1; transform:scaleX(-1);">😱</div>
+          <div style="background:#bc000a; border:4px solid #1c1c17; padding:.5rem 1.25rem; box-shadow:4px 4px 0 #000; transform:rotate(-2deg); position:relative; z-index:1;">
+            <span style="font-family:'Rubik',sans-serif; font-size:.8rem; font-weight:700; color:#fff; text-transform:uppercase;">📡 Principal Zorax</span>
+          </div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(-1deg); display:inline-block;">Page 8</span>
+          <div class="sticky-note" style="--rot:-0.7deg;">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">At <strong>LUNCH</strong>, Stitch accidentally launched his galaxy pudding in zero gravity!</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">It floated — <em>slowly, slowly, slowly</em> — through the whole cafeteria…</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">…and plopped <strong>RIGHT onto Principal Zorax's antenna</strong>.</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:3.5rem; font-weight:800; color:#bc000a; text-transform:uppercase; text-align:center; transform:rotate(-1deg); line-height:1;">"OOPS."</div>
+          <div style="display:flex; align-items:center; gap:.5rem; justify-content:center; font-size:1.25rem;">
+            😅 <span style="font-family:'Lexend',sans-serif; font-size:.85rem; color:#5f3f3a; font-style:italic;">Principal Zorax did NOT look amused.</span>
+          </div>
+        </div>
+      </div><!-- /page-8 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 9 ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-9">
+        <div class="space-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; right:2rem; width:80px; background:rgba(0,135,66,.42); transform:rotate(-8deg);"></div>
+          <div style="display:flex; gap:1rem; align-items:flex-end; justify-content:center; position:relative; z-index:1;">
+            <span style="font-size:2.25rem; transform:rotate(30deg) translateY(-10px);">🧑‍🚀</span>
+            <span style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); transform:rotate(-20deg);">👾</span>
+            <span style="font-size:2.25rem; transform:rotate(10deg) translateY(-20px);">👽</span>
+          </div>
+          <div style="background:#008742; border:4px solid #1c1c17; padding:.75rem 1.5rem; box-shadow:4px 4px 0 #000; transform:rotate(3deg); position:relative; z-index:1; text-align:center;">
+            <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:3rem; font-weight:800; color:#fff; line-height:1;">× 17</div>
+            <div style="font-family:'Rubik',sans-serif; font-size:.7rem; font-weight:700; color:#fff; text-transform:uppercase;">BACKFLIPS! NEW RECORD!</div>
+          </div>
+          <div style="font-size:1.5rem; position:relative; z-index:1;">🌟✨🌟</div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(1deg); display:inline-block;">Page 9</span>
+          <div class="sticky-note">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;"><strong>RECESS in zero gravity</strong> was the absolute BEST!</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">Everyone floated and tumbled and spun around!</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">Stitch did <strong>seventeen backflips</strong> and three loop-de-loops. Nobody had EVER done seventeen before!</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.85rem; font-weight:800; color:#006b33; text-transform:uppercase; text-align:center; transform:rotate(1deg); line-height:1.2;">GALACTIC RECESS<br/>CHAMPION!</div>
+          <svg viewBox="0 0 200 20" style="width:10rem; margin:0 auto; opacity:.6;"><path d="M5 10 Q50 3 100 10 Q150 17 195 10" stroke="#006b33" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+        </div>
+      </div><!-- /page-9 -->
+
+      <!-- ▓▓▓▓▓▓▓▓▓ PAGE 10 — THE END ▓▓▓▓▓▓▓▓▓ -->
+      <div class="spage" id="page-10">
+        <div class="cover-bg" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.25rem; padding:2.5rem; min-height:520px; position:relative;">
+          <div class="tape" style="top:-3px; left:2rem; width:95px; background:rgba(98,255,150,.38); transform:rotate(6deg);"></div>
+          <div style="font-size:clamp(70px,11vw,100px); filter:drop-shadow(0 4px 14px rgba(0,0,0,.5)); animation:kBounce 1s ease-in-out infinite; position:relative; z-index:1;">👾</div>
+          <div style="display:flex; gap:.75rem; font-size:2.25rem; position:relative; z-index:1;">⭐🌟💫⭐🌟</div>
+          <div style="display:flex; gap:.75rem; font-size:2.25rem; position:relative; z-index:1;">❤️❤️❤️</div>
+          <div style="background:#62ff96; border:4px solid #1c1c17; padding:.75rem 1.5rem; box-shadow:4px 4px 0 #000; transform:rotate(-1deg); position:relative; z-index:1; text-align:center;">
+            <span style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.5rem; font-weight:800; color:#1c1c17; display:block;">🏫 → 🚌 → 🏠</span>
+            <span style="font-family:'Rubik',sans-serif; font-size:.75rem; font-weight:700; color:#1c1c17; text-transform:uppercase; display:block; margin-top:.25rem;">First Grade = COMPLETE!</span>
+          </div>
+        </div>
+        <div class="paper" style="display:flex; flex-direction:column; justify-content:center; padding:2.5rem; gap:1.5rem; min-height:520px; position:relative;">
+          <span style="position:absolute; top:1rem; right:1rem; font-family:'Bricolage Grotesque',sans-serif; font-size:.7rem; font-weight:500; color:#5f3f3a; background:#f7f3ea; padding:.2rem .6rem; border:2px solid #1c1c17; transform:rotate(-2deg); display:inline-block;">The End!</span>
+          <div class="sticky-note" style="--rot:-0.9deg;">
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6;">When the space bus took Stitch home, his three hearts were <strong>completely full</strong> of happiness.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem;">He'd struggled with reading, launched his pudding at the principal, and learned about all eight planets.</p>
+            <p style="font-family:'Lexend',sans-serif; font-size:1rem; color:#5f3f3a; line-height:1.6; margin-top:.75rem; font-style:italic;">"I LOVE FIRST GRADE!" he shouted at the stars.</p>
+          </div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:2rem; font-weight:800; color:#bc000a; text-transform:uppercase; text-align:center; transform:rotate(-1deg); line-height:1.2;">HE COULDN'T WAIT<br/>FOR TOMORROW!</div>
+          <div style="font-family:'Bricolage Grotesque',sans-serif; font-size:2.75rem; font-weight:800; color:#1c1c17; text-align:center; transform:rotate(1deg); letter-spacing:-.02em;">THE END! 🌟</div>
+        </div>
+      </div><!-- /page-10 -->
+
+    </div><!-- /book-wrap -->
+  </div><!-- /book-scene -->
+
+  <!-- ── Progress worm ─────────────────────────────── -->
+  <div>
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:.3rem;">
+      <span style="font-family:'Rubik',sans-serif; font-size:.75rem; font-weight:700; color:rgba(230,226,217,.8);">Stitch's Adventure…</span>
+      <span id="pct-label" style="font-family:'Rubik',sans-serif; font-size:.75rem; font-weight:700; color:#62ff96;">Just beginning!</span>
+    </div>
+    <div style="position:relative; height:1.4rem; background:#0a1a10; border:4px solid #1c1c17; overflow:hidden; border-radius:.25rem;">
+      <div id="progress-fill" style="height:100%; width:0%;"></div>
+      <div id="worm-head" style="font-size:1.1rem; left:0%;">🐛</div>
+    </div>
+  </div>
+
+</div><!-- /max-width container -->
+</main>
+
+<!-- ══ BOTTOM NAV ══════════════════════════════════ -->
+<nav style="position:fixed; bottom:0; inset-x:0; z-index:50; display:flex; justify-content:space-between; align-items:center; padding:1rem 2rem 1.5rem; background:linear-gradient(to top, rgba(28,58,46,.97) 60%, transparent); pointer-events:none;">
+  <button id="btn-back" class="btn btn-back" onclick="goBack()" disabled style="pointer-events:auto;">
+    <span class="material-symbols-outlined" style="font-size:1rem;">arrow_back_ios</span>
+    Back
+  </button>
+  <button id="btn-next" class="btn btn-next" onclick="goNext()" style="pointer-events:auto;">
+    Next
+    <span class="material-symbols-outlined" style="font-size:1rem;">arrow_forward_ios</span>
+  </button>
+</nav>
+
+<!-- Decorative "KEEP READING" corner note (desktop only) -->
+<div style="position:fixed; top:28%; right:-3rem; transform:rotate(22deg); pointer-events:none; opacity:.12; display:none;" id="keep-reading">
+  <div style="background:#ffdad5; padding:1.25rem; border:2px solid #1c1c17; box-shadow:4px 4px 0 rgba(0,0,0,.3);">
+    <p style="font-family:'Bricolage Grotesque',sans-serif; font-weight:800; color:#410001; text-align:center; line-height:1.2; font-size:1.1rem;">KEEP<br/>READING!</p>
+  </div>
+</div>
+
+<!-- ══ JAVASCRIPT ══════════════════════════════════ -->
+<script>
+const TOTAL = 11; // pages 0–10
+const PCT_LABELS = [
+  'Just beginning!','Page 1 of 10!','Page 2 of 10!','Page 3 of 10!',
+  'Page 4 of 10!','Halfway there!','Page 6 of 10!','Page 7 of 10!',
+  'Almost done!','Page 9 of 10!','100% COMPLETE! 🎉'
+];
+
+let current = 0;
+let busy    = false;
+
+const pages     = Array.from({length: TOTAL}, (_, i) => document.getElementById(`page-${i}`));
+const btnBack   = document.getElementById('btn-back');
+const btnNext   = document.getElementById('btn-next');
+const pageLabel = document.getElementById('page-label');
+const progFill  = document.getElementById('progress-fill');
+const wormHead  = document.getElementById('worm-head');
+const pctLabel  = document.getElementById('pct-label');
+const keepReading = document.getElementById('keep-reading');
+
+function updateUI() {
+  // Buttons
+  btnBack.disabled = current === 0;
+  if (current >= TOTAL - 1) {
+    btnNext.innerHTML = '<span class="material-symbols-outlined" style="font-size:1rem;">celebration</span> The End!';
+    btnNext.disabled = true;
+  } else {
+    btnNext.innerHTML = 'Next <span class="material-symbols-outlined" style="font-size:1rem;">arrow_forward_ios</span>';
+    btnNext.disabled = false;
+  }
+
+  // Page label
+  const labels = ['Cover','Page 1','Page 2','Page 3','Page 4','Page 5',
+                   'Page 6','Page 7','Page 8','Page 9','The End'];
+  pageLabel.textContent = labels[current] || `Page ${current}`;
+
+  // Progress bar + worm
+  const pct = (current / (TOTAL - 1)) * 100;
+  progFill.style.width = pct + '%';
+  wormHead.style.left  = Math.min(pct, 93) + '%';
+  pctLabel.textContent = PCT_LABELS[current] ?? '';
+
+  // Show decorative note on desktop after page 1
+  if (window.innerWidth > 1024 && current > 0 && current < TOTAL - 1) {
+    keepReading.style.display = 'block';
+  } else {
+    keepReading.style.display = 'none';
+  }
+}
+
+/* ── Core flip function ──────────────────────────── */
+function flipTo(newIdx, dir) {
+  if (busy) return;
+  busy = true;
+
+  const outPage = pages[current];
+  const inPage  = pages[newIdx];
+
+  // Reveal next page BELOW the outgoing page (creates depth illusion)
+  inPage.style.cssText  = 'display:grid; z-index:1;';
+  outPage.style.zIndex  = '10';
+
+  const outCls = dir === 'next' ? 'fold-out-next' : 'fold-out-prev';
+  const inCls  = dir === 'next' ? 'fold-in-next'  : 'fold-in-prev';
+
+  outPage.classList.remove('active');
+  outPage.classList.add(outCls);
+
+  outPage.addEventListener('animationend', () => {
+    outPage.classList.remove(outCls);
+    outPage.style.cssText = 'display:none;';
+
+    // Begin fold-in of new page
+    inPage.classList.add(inCls);
+
+    inPage.addEventListener('animationend', () => {
+      inPage.classList.remove(inCls);
+      inPage.classList.add('active');
+      inPage.style.cssText = '';
+      current = newIdx;
+      busy    = false;
+      updateUI();
+    }, { once: true });
+
+  }, { once: true });
+}
+
+function goNext() { if (current < TOTAL - 1) flipTo(current + 1, 'next'); }
+function goBack() { if (current > 0)          flipTo(current - 1, 'back'); }
+
+/* ── Keyboard nav ────────────────────────────────── */
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown')  goNext();
+  if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')    goBack();
+});
+
+/* ── Touch / swipe nav ───────────────────────────── */
+let tx0 = 0;
+document.addEventListener('touchstart', e => { tx0 = e.touches[0].clientX; }, { passive: true });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx0;
+  if (Math.abs(dx) > 55) dx < 0 ? goNext() : goBack();
+});
+
+/* ── Sound toggle placeholder ────────────────────── */
+let soundOn = true;
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('sound-btn').textContent = soundOn ? 'volume_up' : 'volume_off';
+}
+
+/* ── Init ────────────────────────────────────────── */
+updateUI();
+</script>
+</body>
+</html>
